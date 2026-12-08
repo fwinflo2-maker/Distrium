@@ -1,0 +1,996 @@
+// Distrium : schéma de données (MySQL)
+// Chaque table métier porte un tenantId (isolation multi-entreprise, SPECIFICATIONS § 3).
+// Quantités en casiers avec décimales : Decimal(14,3). Montants : Decimal(16,2).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── Plateforme ─────────────────────────────
+
+model PlatformAdmin {
+  id           String   @id @default(cuid())
+  login        String   @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+model Tenant {
+  id                 String       @id @default(cuid())
+  code               String       @unique // code entreprise saisi à la connexion (ex. ABFD)
+  name               String
+  status             TenantStatus @default(ACTIVE)
+  plan               String       @default("standard")
+  maxDepots          Int          @default(1)
+  maxUsers           Int          @default(5)
+  subscriptionEndsAt DateTime? // dernier jour payé (ou dernier jour d'essai)
+  isTrial            Boolean      @default(false)
+  contactPhone       String? // pour les relances de l'éditeur
+  lockReason         String? // motif affiché au client quand l'éditeur verrouille
+  setupCompleted     Boolean      @default(false)
+  createdAt          DateTime     @default(now())
+
+  company       Company?
+  depots        Depot[]
+  users         User[]
+  subscriptions SubscriptionPayment[]
+}
+
+// ───────────────────────── Abonnements (console éditeur) ─────────────────────────
+
+/**
+ * Réglages uniques de la plateforme.
+ */
+model PlatformSettings {
+  id                  String  @id @default("main")
+  trialDays           Int     @default(14)
+  warnDays            Int     @default(15) // début des messages avant l'échéance
+  graceHours          Int     @default(24) // accès conservé après l'échéance
+  paymentInstructions String? @db.Text
+  supportPhone        String?
+  // Affichées sur le site public (console éditeur, « Site et contact »)
+  contactWhatsapp     String?
+  contactEmail        String?
+  legalName           String?
+  legalAddress        String?
+  legalRegistration   String?
+  legalDirector       String?
+}
+
+model Plan {
+  id           String  @id @default(cuid())
+  name         String  @unique
+  monthlyPrice Int // F CFA
+  maxDepots    Int
+  maxUsers     Int
+  active       Boolean @default(true)
+}
+
+/**
+ * Paiement d'abonnement reçu hors de l'application et noté par l'éditeur.
+ */
+model SubscriptionPayment {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan      String?
+  amount    Int
+  months    Int
+  method    String
+  reference String?
+  periodEnd DateTime
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+}
+
+enum TenantStatus {
+  ACTIVE
+  READ_ONLY
+  SUSPENDED
+}
+
+// ───────────────────────── Entreprise et paramètres ─────────────────────────
+
+model Company {
+  id                 String      @id @default(cuid())
+  tenantId           String      @unique
+  tenant             Tenant      @relation(fields: [tenantId], references: [id])
+  countryCode        String      @db.VarChar(2)
+  legalName          String
+  shortName          String?
+  taxId              String?
+  taxIdLabel         String      @default("NIU")
+  tradeRegister      String?
+  tradeRegisterLabel String      @default("RCCM")
+  address            String?
+  phone              String?
+  logoUrl            String?
+  currency           String      @default("XAF") @db.VarChar(3)
+  currencyDecimals   Int         @default(0)
+  secondaryCurrency  String?     @db.VarChar(3)
+  vatOnWholesale     Boolean     @default(true)
+  pricesIncludeVat   Boolean     @default(true)
+  priceMode          PriceMode   @default(FREE)
+  depositMode        DepositMode @default(CASH)
+  depositInInvoice   Boolean     @default(true)
+  rebatesEnabled     Boolean     @default(false)
+  settings           Json // paramètres « Ventes et crédit », « Caisse », « Stock », etc. (voir src/lib/settings.ts)
+  updatedAt          DateTime    @updatedAt
+}
+
+enum PriceMode {
+  FREE
+  CONTROLLED
+  REGULATED
+}
+
+enum DepositMode {
+  CASH // caution payée
+  EXCHANGE // échange plein / vide
+  LOAN // prêt du brasseur
+}
+
+model VatRate {
+  id        String   @id @default(cuid())
+  tenantId  String
+  rate      Decimal  @db.Decimal(6, 3) // 19.250 = 19,25 %
+  validFrom DateTime @db.Date
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, validFrom])
+}
+
+model Tax {
+  id         String    @id @default(cuid())
+  tenantId   String
+  name       String
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id])
+  kind       TaxKind
+  value      Decimal   @db.Decimal(16, 3)
+  validFrom  DateTime  @db.Date
+  validTo    DateTime? @db.Date
+  active     Boolean   @default(true)
+
+  @@index([tenantId])
+}
+
+enum TaxKind {
+  PER_UNIT
+  PERCENT
+}
+
+model ExchangeRate {
+  id        String   @id @default(cuid())
+  tenantId  String
+  currency  String   @db.VarChar(3)
+  rate      Decimal  @db.Decimal(16, 6)
+  validFrom DateTime @db.Date
+
+  @@index([tenantId, currency, validFrom])
+}
+
+model Depot {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  code      String // D01
+  name      String
+  address   String?
+  isVehicle Boolean  @default(false) // stock camion (sous-dépôt virtuel)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  users User[]
+
+  @@unique([tenantId, code])
+}
+
+// ───────────────────────── Utilisateurs et droits ─────────────────────────
+
+enum Role {
+  ADMIN
+  MANAGER
+  CASHIER
+  STOREKEEPER
+  SALES
+  DRIVER
+  ACCOUNTANT
+}
+
+model User {
+  id           String      @id @default(cuid())
+  tenantId     String
+  tenant       Tenant      @relation(fields: [tenantId], references: [id])
+  login        String
+  name         String
+  phone        String?
+  passwordHash String
+  role         Role
+  customRoleId String?
+  customRole   CustomRole? @relation(fields: [customRoleId], references: [id])
+  depotId      String?
+  depot        Depot?      @relation(fields: [depotId], references: [id])
+  allDepots    Boolean     @default(false)
+  active       Boolean     @default(true)
+  failedLogins Int         @default(0)
+  lockedUntil  DateTime?
+  lastLoginAt  DateTime?
+  createdAt    DateTime    @default(now())
+
+  @@unique([tenantId, login])
+}
+
+model CustomRole {
+  id          String @id @default(cuid())
+  tenantId    String
+  name        String
+  baseRole    Role
+  permissions Json // liste des droits cochés
+  users       User[]
+}
+
+model ApiToken {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String
+  tokenHash String   @unique
+  label     String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String?
+  action    String // login, logout, create, validate, cancel, price_change, setting_change…
+  entity    String?
+  entityId  String?
+  before    Json?
+  after     Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+}
+
+model DocumentSequence {
+  id       String @id @default(cuid())
+  tenantId String
+  docType  String // VTE, ACH, PAI, RET…
+  depotId  String
+  year     Int
+  last     Int    @default(0)
+
+  @@unique([tenantId, docType, depotId, year])
+}
+
+// ───────────────────────────── Catalogue ─────────────────────────────
+
+model Category {
+  id       String    @id @default(cuid())
+  tenantId String
+  name     String
+  active   Boolean   @default(true)
+  articles Article[]
+  taxes    Tax[]
+
+  @@unique([tenantId, name])
+}
+
+enum PackagingType {
+  CRATE
+  BOTTLE
+  KEG
+  PALLET
+  OTHER
+}
+
+model Packaging {
+  id           String        @id @default(cuid())
+  tenantId     String
+  code         String
+  name         String
+  type         PackagingType
+  depositPrice Decimal       @db.Decimal(16, 2)
+  returnable   Boolean       @default(true)
+  active       Boolean       @default(true)
+  articles     Article[]
+
+  @@unique([tenantId, code])
+}
+
+model Supplier {
+  id          String     @id @default(cuid())
+  tenantId    String
+  code        String
+  name        String
+  phone       String?
+  address     String?
+  taxId       String?
+  paymentDays Int        @default(0)
+  minOrderQty Decimal    @default(0) @db.Decimal(14, 3)
+  loadingFee  Decimal    @default(0) @db.Decimal(16, 2) // frais de chargement par casier
+  active      Boolean    @default(true)
+  articles    Article[]
+  purchases   Purchase[]
+
+  @@unique([tenantId, code])
+}
+
+model Article {
+  id             String     @id @default(cuid())
+  tenantId       String
+  code           String
+  barcode        String?
+  name           String
+  brand          String?
+  categoryId     String
+  category       Category   @relation(fields: [categoryId], references: [id])
+  supplierId     String
+  supplier       Supplier   @relation(fields: [supplierId], references: [id])
+  format         String?
+  unitsPerCase   Int        @default(12)
+  packagingId    String?
+  packaging      Packaging? @relation(fields: [packagingId], references: [id])
+  purchasePrice  Decimal    @db.Decimal(16, 2)
+  wholesalePrice Decimal    @db.Decimal(16, 2)
+  retailPrice    Decimal?   @db.Decimal(16, 2)
+  minPrice       Decimal?   @db.Decimal(16, 2)
+  regulatedPrice Decimal?   @db.Decimal(16, 2)
+  alertThreshold Decimal    @default(0) @db.Decimal(14, 3)
+  fridgeSellable Boolean    @default(false)
+  active         Boolean    @default(true)
+  createdAt      DateTime   @default(now())
+
+  prices ArticlePrice[]
+  stocks Stock[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, barcode])
+}
+
+model CustomerType {
+  id                 String  @id @default(cuid())
+  tenantId           String
+  code               String // bar, grossiste, restaurant, particulier, revendeur
+  name               String
+  isWholesale        Boolean @default(false)
+  usesWholesalePrice Boolean @default(true)
+
+  @@unique([tenantId, code])
+}
+
+model ArticlePrice {
+  id             String  @id @default(cuid())
+  tenantId       String
+  articleId      String
+  article        Article @relation(fields: [articleId], references: [id])
+  customerTypeId String
+  price          Decimal @db.Decimal(16, 2)
+
+  @@unique([articleId, customerTypeId])
+}
+
+model PriceHistory {
+  id        String   @id @default(cuid())
+  tenantId  String
+  articleId String
+  field     String
+  oldValue  Decimal? @db.Decimal(16, 2)
+  newValue  Decimal? @db.Decimal(16, 2)
+  userId    String?
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, articleId])
+}
+
+// ───────────────────────────── Clients ─────────────────────────────
+
+enum CustomerStatus {
+  ACTIVE
+  BLOCKED
+  PENDING
+}
+
+model Customer {
+  id             String         @id @default(cuid())
+  tenantId       String
+  code           String
+  name           String
+  customerTypeId String
+  phone          String
+  district       String?
+  city           String?
+  latitude       Decimal?       @db.Decimal(10, 7)
+  longitude      Decimal?       @db.Decimal(10, 7)
+  salesRepId     String?
+  creditLimit    Decimal        @default(0) @db.Decimal(16, 2)
+  paymentDays    Int            @default(0)
+  depositExempt  Boolean        @default(false)
+  pickupFee      Decimal        @default(0) @db.Decimal(16, 2)
+  status         CustomerStatus @default(ACTIVE)
+  isWalkIn       Boolean        @default(false) // CLIENT COMPTANT
+  creditBalance  Decimal        @default(0) @db.Decimal(16, 2) // avoir client
+  createdAt      DateTime       @default(now())
+
+  sales             Sale[]
+  payments          Payment[]
+  packagingBalances CustomerPackagingBalance[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, name])
+}
+
+model CustomerPackagingBalance {
+  id          String    @id @default(cuid())
+  tenantId    String
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id])
+  packagingId String
+  quantity    Decimal   @default(0) @db.Decimal(14, 3)
+  lastMoveAt  DateTime?
+
+  @@unique([customerId, packagingId])
+}
+
+// ───────────────────────────── Documents ─────────────────────────────
+
+enum DocStatus {
+  DRAFT
+  VALIDATED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIAL
+  PAID
+}
+
+enum SaleKind {
+  NORMAL
+  FRIDGE
+  TRANSFER_OUT
+}
+
+enum OrderStatus {
+  NONE
+  TO_PREPARE
+  PREPARED
+  ASSIGNED
+  DELIVERED
+  PARTIAL
+  REFUSED
+}
+
+model Sale {
+  id             String        @id @default(cuid())
+  tenantId       String
+  depotId        String
+  number         String?
+  date           DateTime      @db.Date
+  customerId     String
+  customer       Customer      @relation(fields: [customerId], references: [id])
+  kind           SaleKind      @default(NORMAL)
+  delivery       Boolean       @default(false)
+  isOrder        Boolean       @default(false)
+  orderStatus    OrderStatus   @default(NONE)
+  targetDepotId  String? // cession sortante
+  note           String?
+  status         DocStatus     @default(DRAFT)
+  paymentStatus  PaymentStatus @default(UNPAID)
+  totalHT        Decimal       @default(0) @db.Decimal(16, 2)
+  totalVAT       Decimal       @default(0) @db.Decimal(16, 2)
+  totalTaxes     Decimal       @default(0) @db.Decimal(16, 2)
+  totalTTC       Decimal       @default(0) @db.Decimal(16, 2)
+  depositAmount  Decimal       @default(0) @db.Decimal(16, 2)
+  rebateDeducted Decimal       @default(0) @db.Decimal(16, 2)
+  totalDue       Decimal       @default(0) @db.Decimal(16, 2)
+  paid           Decimal       @default(0) @db.Decimal(16, 2)
+  creditForcedBy String?
+  createdById    String
+  createdAt      DateTime      @default(now())
+  validatedById  String?
+  validatedAt    DateTime?
+  cancelledById  String?
+  cancelledAt    DateTime?
+  cancelReason   String?
+
+  lines       SaleLine[]
+  packaging   SalePackaging[]
+  allocations PaymentAllocation[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, depotId, date])
+  @@index([tenantId, customerId])
+}
+
+model SaleLine {
+  id          String  @id @default(cuid())
+  saleId      String
+  sale        Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  articleId   String
+  quantity    Decimal @db.Decimal(14, 3)
+  unitPrice   Decimal @db.Decimal(16, 2)
+  discountPct Decimal @default(0) @db.Decimal(6, 3)
+  amountHT    Decimal @db.Decimal(16, 2)
+  amountVAT   Decimal @db.Decimal(16, 2)
+  amountTax   Decimal @db.Decimal(16, 2)
+  amountTTC   Decimal @db.Decimal(16, 2)
+  unitCost    Decimal @default(0) @db.Decimal(16, 2) // prix d'achat au moment de la vente (marge)
+}
+
+model SalePackaging {
+  id          String  @id @default(cuid())
+  saleId      String
+  sale        Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  packagingId String
+  out         Decimal @db.Decimal(14, 3)
+  returned    Decimal @default(0) @db.Decimal(14, 3)
+  depositUnit Decimal @db.Decimal(16, 2)
+  amount      Decimal @db.Decimal(16, 2)
+}
+
+model Purchase {
+  id              String    @id @default(cuid())
+  tenantId        String
+  depotId         String
+  number          String?
+  date            DateTime  @db.Date
+  supplierId      String
+  supplier        Supplier  @relation(fields: [supplierId], references: [id])
+  deliveryNoteRef String?
+  invoiceRef      String?
+  sourceSaleId    String? // cession entrante
+  note            String?
+  status          DocStatus @default(DRAFT)
+  totalGoods      Decimal   @default(0) @db.Decimal(16, 2)
+  loadingFees     Decimal   @default(0) @db.Decimal(16, 2)
+  depositAmount   Decimal   @default(0) @db.Decimal(16, 2)
+  totalDue        Decimal   @default(0) @db.Decimal(16, 2)
+  paid            Decimal   @default(0) @db.Decimal(16, 2)
+  dueDate         DateTime? @db.Date
+  createdById     String
+  createdAt       DateTime  @default(now())
+  validatedById   String?
+  validatedAt     DateTime?
+  cancelledById   String?
+  cancelledAt     DateTime?
+  cancelReason    String?
+
+  lines     PurchaseLine[]
+  packaging PurchasePackaging[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, depotId, date])
+}
+
+model PurchaseLine {
+  id          String   @id @default(cuid())
+  purchaseId  String
+  purchase    Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  articleId   String
+  qtyOrdered  Decimal  @default(0) @db.Decimal(14, 3)
+  qtyReceived Decimal  @db.Decimal(14, 3)
+  unitPrice   Decimal  @db.Decimal(16, 2)
+  amount      Decimal  @db.Decimal(16, 2)
+}
+
+model PurchasePackaging {
+  id            String   @id @default(cuid())
+  purchaseId    String
+  purchase      Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  packagingId   String
+  returnedEmpty Decimal  @default(0) @db.Decimal(14, 3) // vides rendus au brasseur
+  receivedFull  Decimal  @default(0) @db.Decimal(14, 3)
+  depositUnit   Decimal  @default(0) @db.Decimal(16, 2)
+}
+
+model PackagingReturn {
+  id            String                @id @default(cuid())
+  tenantId      String
+  depotId       String
+  number        String?
+  date          DateTime              @db.Date
+  customerId    String
+  refundMode    String // cash | debt | credit
+  refundAmount  Decimal               @default(0) @db.Decimal(16, 2)
+  status        DocStatus             @default(DRAFT)
+  createdById   String
+  createdAt     DateTime              @default(now())
+  validatedById String?
+  validatedAt   DateTime?
+  cancelledById String?
+  cancelledAt   DateTime?
+  cancelReason  String?
+  lines         PackagingReturnLine[]
+
+  @@index([tenantId, depotId, date])
+}
+
+model PackagingReturnLine {
+  id          String          @id @default(cuid())
+  returnId    String
+  ret         PackagingReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  packagingId String
+  goodQty     Decimal         @db.Decimal(14, 3)
+  brokenQty   Decimal         @default(0) @db.Decimal(14, 3)
+}
+
+// ───────────────────────────── Stock et emballages ─────────────────────────────
+
+model Stock {
+  id        String  @id @default(cuid())
+  tenantId  String
+  depotId   String
+  articleId String
+  article   Article @relation(fields: [articleId], references: [id])
+  quantity  Decimal @default(0) @db.Decimal(14, 3)
+  fridgeQty Decimal @default(0) @db.Decimal(14, 3)
+
+  @@unique([depotId, articleId])
+  @@index([tenantId])
+}
+
+model StockMovement {
+  id         String   @id @default(cuid())
+  tenantId   String
+  depotId    String
+  articleId  String
+  type       String // purchase, sale, transfer, inventory, loss, fridge, truck
+  quantity   Decimal  @db.Decimal(14, 3) // + entrée / − sortie
+  location   String   @default("main") // main | fridge
+  sourceType String // Sale, Purchase, Inventory, Loss…
+  sourceId   String
+  userId     String?
+  createdAt  DateTime @default(now())
+
+  @@index([tenantId, depotId, articleId, createdAt])
+  @@index([sourceType, sourceId])
+}
+
+model StockSnapshot {
+  id        String   @id @default(cuid())
+  tenantId  String
+  depotId   String
+  articleId String
+  date      DateTime @db.Date
+  quantity  Decimal  @db.Decimal(14, 3)
+
+  @@unique([depotId, articleId, date])
+}
+
+model PackagingStock {
+  id             String  @id @default(cuid())
+  tenantId       String
+  depotId        String
+  packagingId    String
+  empties        Decimal @default(0) @db.Decimal(14, 3) // vides présents au dépôt
+  owedToSupplier Decimal @default(0) @db.Decimal(14, 3)
+
+  @@unique([depotId, packagingId])
+}
+
+model PackagingMovement {
+  id          String   @id @default(cuid())
+  tenantId    String
+  depotId     String
+  packagingId String
+  customerId  String?
+  supplierId  String?
+  type        String // out_deposit, return, supplier_return, breakage, inventory
+  quantity    Decimal  @db.Decimal(14, 3)
+  sourceType  String
+  sourceId    String
+  userId      String?
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, depotId, packagingId])
+  @@index([sourceType, sourceId])
+}
+
+// ───────────────────────────── Argent ─────────────────────────────
+
+model Payment {
+  id            String              @id @default(cuid())
+  tenantId      String
+  depotId       String
+  number        String?
+  date          DateTime            @db.Date
+  customerId    String
+  customer      Customer            @relation(fields: [customerId], references: [id])
+  amount        Decimal             @db.Decimal(16, 2)
+  mode          String // cash, mobile_money, cheque, transfer, rebate, deposit
+  reference     String?
+  cashSessionId String?
+  status        DocStatus           @default(VALIDATED)
+  createdById   String
+  createdAt     DateTime            @default(now())
+  cancelledById String?
+  cancelledAt   DateTime?
+  cancelReason  String?
+  allocations   PaymentAllocation[]
+
+  @@index([tenantId, depotId, date])
+}
+
+model PaymentAllocation {
+  id        String  @id @default(cuid())
+  paymentId String
+  payment   Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  saleId    String
+  sale      Sale    @relation(fields: [saleId], references: [id])
+  amount    Decimal @db.Decimal(16, 2)
+}
+
+model CashSession {
+  id               String    @id @default(cuid())
+  tenantId         String
+  depotId          String
+  userId           String
+  openedAt         DateTime  @default(now())
+  openingFloat     Decimal   @db.Decimal(16, 2)
+  closedAt         DateTime?
+  expected         Decimal?  @db.Decimal(16, 2)
+  counted          Decimal?  @db.Decimal(16, 2)
+  countDetail      Json?
+  difference       Decimal?  @db.Decimal(16, 2)
+  differenceReason String?
+
+  @@index([tenantId, depotId, openedAt])
+}
+
+model CashEntry {
+  id            String    @id @default(cuid())
+  tenantId      String
+  depotId       String
+  cashSessionId String?
+  date          DateTime  @db.Date
+  kind          String // in | out | bank_deposit
+  category      String
+  amount        Decimal   @db.Decimal(16, 2)
+  mode          String    @default("cash")
+  label         String
+  attachmentUrl String?
+  number        String?
+  bankName      String? // versement bancaire
+  reference     String? // n° de bordereau
+  chequeAmount  Decimal   @default(0) @db.Decimal(16, 2)
+  status        String    @default("validated") // validated | to_validate | cancelled
+  validatedById String?
+  validatedAt   DateTime?
+  cancelReason  String?
+  sourceType    String?
+  sourceId      String?
+  createdById   String
+  createdAt     DateTime  @default(now())
+
+  @@index([tenantId, depotId, date])
+}
+
+// ───────────────────────────── Ristournes ─────────────────────────────
+
+model RebateRule {
+  id         String    @id @default(cuid())
+  tenantId   String
+  name       String
+  direction  String // received | granted
+  method     String // per_unit | percent | tiers | target
+  basis      String // quantity | amount
+  value      Decimal   @default(0) @db.Decimal(16, 3)
+  tiers      Json? // [{ from: 0, value: 100 }, …]
+  tierMode   String? // whole | progressive
+  target     Decimal?  @db.Decimal(16, 3)
+  filters    Json? // { supplierIds, categoryIds, articleIds, customerTypeIds, customerIds }
+  period     String // operation | monthly | quarterly | yearly
+  startDate  DateTime  @db.Date
+  endDate    DateTime? @db.Date
+  conditions Json?
+  exclusive  Boolean   @default(false)
+  active     Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+}
+
+model RebateStatement {
+  id            String    @id @default(cuid())
+  tenantId      String
+  ruleId        String
+  direction     String
+  partyId       String // fournisseur ou client
+  periodStart   DateTime  @db.Date
+  periodEnd     DateTime  @db.Date
+  volume        Decimal   @db.Decimal(16, 3)
+  amount        Decimal   @db.Decimal(16, 2)
+  detail        Json // copie figée de la règle et du calcul
+  status        String    @default("calculated") // calculated | validated | partially_settled | settled | cancelled
+  settled       Decimal   @default(0) @db.Decimal(16, 2)
+  needsRecalc   Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  validatedById String?
+  validatedAt   DateTime?
+
+  @@index([tenantId, direction, periodStart])
+}
+
+// ───────────────────────────── Alertes ─────────────────────────────
+
+model Notification {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String?
+  role      Role?
+  type      String
+  message   String
+  link      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, userId, read])
+}
+
+// ───────────────────────────── Lot 2 : inventaires, pertes, casse, règlements fournisseurs ─────────────────────────────
+
+model Inventory {
+  id            String          @id @default(cuid())
+  tenantId      String
+  depotId       String
+  number        String?
+  date          DateTime        @db.Date
+  target        String          @default("articles") // articles | packaging
+  scope         String          @default("all") // all | category | selection
+  categoryId    String?
+  note          String?
+  status        DocStatus       @default(DRAFT)
+  createdById   String
+  createdAt     DateTime        @default(now())
+  validatedById String?
+  validatedAt   DateTime?
+  cancelledById String?
+  cancelledAt   DateTime?
+  cancelReason  String?
+  lines         InventoryLine[]
+
+  @@index([tenantId, depotId, date])
+}
+
+model InventoryLine {
+  id          String    @id @default(cuid())
+  inventoryId String
+  inventory   Inventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  articleId   String?
+  packagingId String?
+  theoretical Decimal   @default(0) @db.Decimal(14, 3)
+  counted     Decimal?  @db.Decimal(14, 3)
+  unitCost    Decimal   @default(0) @db.Decimal(16, 2)
+}
+
+model Loss {
+  id            String    @id @default(cuid())
+  tenantId      String
+  depotId       String
+  number        String?
+  date          DateTime  @db.Date
+  articleId     String
+  quantity      Decimal   @db.Decimal(14, 3)
+  reason        String // breakage | expiry | theft | tasting | other
+  note          String?
+  photoUrl      String?
+  unitCost      Decimal   @default(0) @db.Decimal(16, 2)
+  status        DocStatus @default(DRAFT)
+  createdById   String
+  createdAt     DateTime  @default(now())
+  validatedById String?
+  validatedAt   DateTime?
+  cancelledById String?
+  cancelledAt   DateTime?
+  cancelReason  String?
+
+  @@index([tenantId, depotId, date])
+}
+
+model PackagingBreakage {
+  id          String   @id @default(cuid())
+  tenantId    String
+  depotId     String
+  date        DateTime @db.Date
+  packagingId String
+  quantity    Decimal  @db.Decimal(14, 3)
+  cause       String // handling | customer | transport
+  customerId  String?
+  billed      Boolean  @default(false)
+  amount      Decimal  @default(0) @db.Decimal(16, 2)
+  sourceType  String?
+  sourceId    String?
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, depotId, date])
+}
+
+model SupplierPayment {
+  id            String    @id @default(cuid())
+  tenantId      String
+  depotId       String
+  purchaseId    String
+  date          DateTime  @db.Date
+  amount        Decimal   @db.Decimal(16, 2)
+  mode          String
+  reference     String?
+  cashSessionId String?
+  status        DocStatus @default(VALIDATED)
+  createdById   String
+  createdAt     DateTime  @default(now())
+  cancelledById String?
+  cancelledAt   DateTime?
+  cancelReason  String?
+
+  @@index([tenantId, purchaseId])
+}
+
+// ───────────────────────── Livraisons (Lot 5) ─────────────────────────
+
+model Vehicle {
+  id           String   @id @default(cuid())
+  tenantId     String
+  name         String
+  plate        String
+  capacity     Int      @default(0) // casiers
+  driverId     String?
+  stockDepotId String // sous-dépôt virtuel (Depot.isVehicle)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  @@unique([tenantId, plate])
+}
+
+model Tour {
+  id          String     @id @default(cuid())
+  tenantId    String
+  number      String
+  date        DateTime   @db.Date
+  depotId     String
+  vehicleId   String
+  driverId    String
+  helper      String?
+  status      String     @default("planned") // planned | loaded | in_progress | done | closed
+  cashHanded  Decimal?   @db.Decimal(16, 2)
+  gapNote     String?
+  note        String?
+  createdById String
+  createdAt   DateTime   @default(now())
+  closedAt    DateTime?
+  stops       TourStop[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, date])
+}
+
+model TourStop {
+  id          String    @id @default(cuid())
+  tenantId    String
+  tourId      String
+  tour        Tour      @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  saleId      String
+  position    Int
+  status      String    @default("pending") // pending | delivered | partial | refused | absent | conflict
+  reason      String?
+  delivered   Json? // [{ articleId, qty }]
+  empties     Json? // [{ packagingId, qty }]
+  collected   Decimal   @default(0) @db.Decimal(16, 2)
+  payMode     String?
+  payRef      String?
+  signature   String?   @db.MediumText
+  clientRef   String?
+  deliveredAt DateTime?
+
+  @@index([tenantId, saleId])
+}

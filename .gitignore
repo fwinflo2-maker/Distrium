@@ -46,3 +46,16 @@ next-env.d.ts
 .eslintcache
 .turbo
 .swc
+
+# Distrium
+.env*
+!.env.example
+.secrets/
+.hostinger/
+.claude/
+.deploy/
+*.log
+dist/
+electron/node_modules/
+electron/dist/
+videos/

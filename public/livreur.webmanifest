@@ -1,0 +1,12 @@
+{
+  "name": "Distrium Livreur",
+  "short_name": "Livreur",
+  "description": "Tournée du jour, livraisons et encaissements, même sans réseau.",
+  "start_url": "/livreur",
+  "scope": "/livreur",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#10291e",
+  "theme_color": "#10291e",
+  "icons": [{ "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}

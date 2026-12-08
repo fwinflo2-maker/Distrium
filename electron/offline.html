@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'" />
+<title>Distrium : connexion perdue</title>
+<style>
+  @font-face { font-family: "Geist"; src: url(splash/fonts/geist.woff2) format("woff2"); font-weight: 100 900; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #eceeea; color: #17201c; font: 16px/1.5 "Geist", "Segoe UI", sans-serif; }
+  .box { max-width: 520px; background: #fff; border-radius: 16px; padding: 40px; box-shadow: 0 0 0 1px rgba(23,32,28,.06), 0 8px 24px -12px rgba(23,32,28,.12); }
+  .tag { display: inline-flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: 999px; background: #fdf0ee; color: #b42318; font-weight: 600; font-size: 14px; }
+  h1 { font-size: 28px; font-weight: 600; letter-spacing: -.03em; margin: 18px 0 8px; }
+  p { color: #48534e; margin: 0 0 8px; }
+  button { margin-top: 16px; min-height: 46px; padding: 0 20px; border: 0; border-radius: 8px; background: #155238; color: #fff; font: 550 16px "Geist", sans-serif; cursor: pointer; }
+  button:hover { background: #0e3f2a; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <span class="tag">● Serveur injoignable</span>
+    <h1>Connexion perdue</h1>
+    <p>Distrium a besoin d'Internet au dépôt. Vérifiez le câble ou le Wi-Fi, ou branchez la clé 4G de secours.</p>
+    <p>Nouvelle tentative automatique dans <strong id="s">10</strong> s.</p>
+    <button onclick="window.distrium && window.distrium.retry()">Réessayer maintenant</button>
+  </div>
+  <script>
+    let s = Number(new URLSearchParams(location.search).get("retry") || 10);
+    const el = document.getElementById("s");
+    setInterval(() => { s = s <= 1 ? 10 : s - 1; el.textContent = s; if (s === 10 && window.distrium) window.distrium.retry(); }, 1000);
+  </script>
+</body>
+</html>

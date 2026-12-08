@@ -1,0 +1,77 @@
+{
+  "name": "distrium-desktop",
+  "productName": "Distrium",
+  "version": "1.0.0",
+  "description": "Distrium : application de bureau (coquille Electron sur le lien de référence)",
+  "author": "NEXUS TECHNOLOGIES CORP",
+  "main": "main.js",
+  "scripts": {
+    "start": "node scripts/copy-fonts.js && electron .",
+    "dev": "node scripts/copy-fonts.js && cross-env DISTRIUM_URL=http://localhost:3000 electron .",
+    "build": "node scripts/copy-fonts.js && electron-builder --win nsis --x64",
+    "release": "node scripts/copy-fonts.js && electron-builder --win nsis --x64 --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.6.2"
+  },
+  "devDependencies": {
+    "cross-env": "^10.0.0",
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.nexustechnologies.distrium",
+    "productName": "Distrium",
+    "copyright": "© NEXUS TECHNOLOGIES CORP",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "offline.html",
+      "config.json",
+      "splash/index.html",
+      "splash/splash.js",
+      "splash/fonts/**",
+      "build/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "config.json",
+        "to": "config.json"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Distrium",
+      "artifactName": "Distrium-Setup-${version}.exe"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "nexus-technologies",
+        "repo": "distrium-desktop"
+      }
+    ]
+  },
+  "allowScripts": {
+    "electron@39.8.10": true
+  }
+}

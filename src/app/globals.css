@@ -1,0 +1,181 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+/*
+ * Distrium : design « verre dépoli ».
+ * Références : Linear (retenue, bordures fines), Mercury (chiffres éditoriaux), Stripe (tableaux d'abord).
+ * - Une feuille blanche posée sur un fond vert-gris givré, comme une bouteille sur une étagère :
+ *   la navigation vit sur le fond, le travail vit sur la feuille.
+ * - 90 % de neutres, un seul vert bouteille pour l'action et l'état actif.
+ * - Profondeur par filets d'1 px ; ombres réservées à ce qui flotte (feuille, menus, infobulles).
+ * - Lisible à ~80 cm en caisse : corps 15 px, contrastes ≥ 4,5:1, cibles ≥ 44 px.
+ */
+@theme {
+  --font-sans: "Geist Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+
+  /* Surfaces */
+  --color-canvas: #eceeea;      /* fond givré : navigation */
+  --color-bg: #eceeea;
+  --color-layer: #ffffff;       /* feuille de travail */
+  --color-layer-2: #f6f7f5;     /* creux : en-têtes, survols */
+  --color-line: #e4e7e3;
+  --color-line-strong: #cfd5d0;
+
+  /* Texte (contrastes sur blanc) */
+  --color-ink: #17201c;   /* 16,4:1 */
+  --color-ink-2: #48534e; /* 8,1:1 */
+  --color-ink-3: #66706b; /* 5,1:1 — libellés secondaires uniquement */
+
+  /* Marque : vert bouteille profond */
+  --color-brand: #155238;       /* blanc dessus : 9,1:1 */
+  --color-brand-hover: #0e3f2a;
+  --color-brand-soft: #e9f2ed;
+  --color-brand-bright: #3fae78;
+  --color-brass: #b08a4a;       /* capsule du logo, rien d'autre */
+
+  /* Héritage barre latérale (écran de connexion) */
+  --color-side: #10291e;
+  --color-side-2: #173527;
+  --color-side-ink: #c4d2ca;
+  --color-side-ink-2: #8fa398;
+
+  /* États (toujours avec icône + texte) */
+  --color-danger: #b42318;
+  --color-danger-soft: #fdf0ee;
+  --color-warning: #8a5300;
+  --color-warning-soft: #fdf5e4;
+  --color-warning-line: #ecd29a;
+  --color-success: #1a6b41;
+  --color-success-soft: #ebf5ef;
+  --color-info: #1d4ed8;
+  --color-info-soft: #edf2fd;
+
+  --radius-ui: 8px;
+  --radius-panel: 12px;
+  --radius-sheet: 16px;
+
+  --shadow-sheet: 0 0 0 1px rgb(23 32 28 / 0.06), 0 1px 2px rgb(23 32 28 / 0.04), 0 8px 24px -12px rgb(23 32 28 / 0.08);
+  --shadow-raised: 0 0 0 1px rgb(23 32 28 / 0.07), 0 1px 2px rgb(23 32 28 / 0.06);
+  --shadow-lift: 0 0 0 1px rgb(23 32 28 / 0.08), 0 4px 8px -2px rgb(23 32 28 / 0.08), 0 12px 32px -8px rgb(23 32 28 / 0.14);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+body {
+  background: var(--color-canvas); color: var(--color-ink); font-family: var(--font-sans);
+  font-size: 15px; line-height: 1.5;
+}
+h1, h2, h3 { letter-spacing: -0.015em; }
+::selection { background: rgb(21 82 56 / 0.16); }
+
+/* Chiffres alignés dans les colonnes */
+.num { font-variant-numeric: tabular-nums; }
+
+@layer components {
+  .panel { background: var(--color-layer); border: 1px solid var(--color-line); border-radius: var(--radius-panel); }
+  .label { font-size: 0.82rem; font-weight: 500; color: var(--color-ink-2); letter-spacing: -0.005em; }
+
+  /* Grand chiffre éditorial : léger, serré, aligné */
+  .figure { font-size: 1.9rem; font-weight: 420; line-height: 1; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+
+  /* Groupe d'indicateurs : une seule surface, cellules séparées par des filets */
+  .kpi-grid { display: grid; gap: 1px; background: var(--color-line); border: 1px solid var(--color-line); border-radius: var(--radius-panel); overflow: hidden; }
+  .kpi-grid > * { background: var(--color-layer); }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    min-height: 44px; padding: 0 1.05rem; border-radius: var(--radius-ui);
+    font-weight: 550; font-size: 0.94rem; letter-spacing: -0.01em; border: 1px solid transparent;
+    transition: background-color 0.15s var(--ease-out), border-color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
+    outline-offset: 2px; white-space: nowrap;
+  }
+  .btn:focus-visible { outline: 2px solid var(--color-brand); }
+  .btn-primary { background: var(--color-brand); color: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 2px rgb(14 63 42 / 0.3); }
+  .btn-primary:hover { background: var(--color-brand-hover); }
+  .btn-secondary { background: var(--color-layer); color: var(--color-ink); border-color: var(--color-line-strong); box-shadow: 0 1px 2px rgb(23 32 28 / 0.05); }
+  .btn-secondary:hover { background: var(--color-layer-2); }
+  .btn-ghost { color: var(--color-ink-2); }
+  .btn-ghost:hover { background: var(--color-layer-2); color: var(--color-ink); }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+  .input {
+    width: 100%; min-height: 46px; padding: 0 0.9rem; border-radius: var(--radius-ui);
+    background: var(--color-layer); color: var(--color-ink); border: 1px solid var(--color-line-strong); font-size: 1rem;
+    box-shadow: 0 1px 2px rgb(23 32 28 / 0.04);
+    transition: border-color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
+  }
+  .input::placeholder { color: #8a938e; }
+  .input:hover { border-color: #b5bdb7; }
+  .input:focus { outline: none; border-color: var(--color-brand); box-shadow: 0 0 0 3px rgb(21 82 56 / 0.14); }
+  .input[aria-invalid="true"] { border-color: var(--color-danger); box-shadow: 0 0 0 3px rgb(180 35 24 / 0.1); }
+
+  /* Pastille d'état : point + texte, jamais la couleur seule */
+  .pill { display: inline-flex; align-items: center; gap: 0.4rem; border-radius: 999px; padding: 0.12rem 0.6rem 0.12rem 0.5rem; font-size: 0.8rem; font-weight: 550; white-space: nowrap; }
+  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
+
+  .kbd {
+    font-family: var(--font-mono); font-size: 0.7rem; line-height: 1; padding: 0.2rem 0.35rem; border-radius: 5px;
+    border: 1px solid currentColor; opacity: 0.6;
+  }
+
+  :where(a, button, [role="tab"]):focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; border-radius: var(--radius-ui); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}
+
+/* ───────── Accueil et connexion : entrées animées (une seule séquence par écran) ───────── */
+@keyframes rise-in { from { opacity: 0; transform: translateY(18px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.login-card { animation: rise-in 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s both; }
+.login-title { animation: fade-in 1.2s ease 0.35s both; }
+.hero-line { display: block; animation: rise-in 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.hero-line:nth-child(2) { animation-delay: 0.12s; }
+.hero-line:nth-child(3) { animation-delay: 0.24s; }
+.hero-after { animation: fade-in 1s ease 0.55s both; }
+.reveal { opacity: 0; transform: translateY(22px); transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); transition-delay: var(--d, 0s); }
+.reveal.is-in { opacity: 1; transform: none; }
+@keyframes flow { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+.flow-line { stroke-dasharray: 4 8; animation: flow 1.2s linear infinite; }
+@keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.ticker { animation: ticker 40s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .login-card, .login-title, .hero-line, .hero-after { animation: none; }
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .flow-line, .ticker { animation: none; }
+}
+
+/* Connexion : tout tient dans la fenêtre, sans molette. Écrans peu hauts : formulaire resserré. */
+@media (max-height: 820px) {
+  .login-card { padding: 1.25rem 1.75rem; }
+  .login-card h2 { font-size: 1.4rem; }
+  .login-card h2 + p { margin-top: 0.15rem; font-size: 0.9rem; }
+  .login-card h2 ~ div { margin-top: 0.9rem; }
+  .login-card form > :not(:last-child) { margin-block-end: 0.7rem; }
+  .login-card .input, .login-card .btn { min-height: 40px; height: 40px; }
+  .login-card .input { margin-top: 0.3rem; }
+  .login-card form > label { min-height: 28px; }
+  .login-card > p:last-child { margin-top: 0.9rem; padding-top: 0.7rem; font-size: 0.8rem; }
+}
+@media (max-height: 700px) { .login-lead { display: none; } }
+
+/* Animation de démarrage (components/brand/Splash) */
+.splash { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+  background: radial-gradient(60% 55% at 50% 45%, #1f5a3d 0%, #143726 45%, #0c2017 100%); animation: splash-out 0.55s ease 2.35s forwards; }
+.no-splash .splash { display: none; }
+.splash-crate { width: min(220px, 56vw); }
+.splash-frame { fill: none; stroke: #cfc4a6; stroke-width: 6; stroke-dasharray: 1; stroke-dashoffset: 1; animation: splash-draw 0.8s cubic-bezier(0.6, 0, 0.3, 1) 0.05s forwards; }
+.splash-cap { opacity: 0; transform-box: fill-box; transform-origin: center; animation: splash-drop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) forwards; }
+.splash-name { color: #fff; font-size: 2rem; font-weight: 600; letter-spacing: -0.035em; animation: rise-in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) 1.25s both; }
+.splash-bar { width: 140px; height: 3px; border-radius: 3px; background: rgb(255 255 255 / 0.12); overflow: hidden; }
+.splash-bar i { display: block; height: 100%; background: #d6b77d; transform-origin: left; animation: splash-fill 2.2s cubic-bezier(0.4, 0, 0.2, 1) both; }
+@keyframes splash-draw { to { stroke-dashoffset: 0; } }
+@keyframes splash-drop { from { opacity: 0; transform: translateY(-14px) scale(1.5); } to { opacity: 1; transform: none; } }
+@keyframes splash-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes splash-out { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .splash { display: none; } }
+@media print { .splash { display: none; } }
